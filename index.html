@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Разговор с историей</title>
+  <style>
+    body { font-family: sans-serif; max-width: 600px; margin: 30px auto; padding: 0 15px; background: #f4efe6; color: #333; }
+    h1 { text-align: center; color: #4a3728; }
+    select, button { padding: 10px; border-radius: 8px; border: 1px solid #999; font-size: 16px; cursor: pointer; }
+    #chat { margin-top: 20px; min-height: 300px; border: 1px dashed #ccc; padding: 15px; border-radius: 10px; background: #fff; }
+    .msg { margin: 10px 0; padding: 12px 16px; border-radius: 14px; white-space: pre-wrap; line-height: 1.5; }
+    .user { background: #dce8f5; margin-left: 60px; text-align: right; }
+    .ai { background: #fffef0; border: 1px solid #e0d5b8; text-align: left; }
+    input { width: 70%; padding: 10px; border-radius: 8px; border: 1px solid #ccc; font-size: 16px; }
+    .hint { text-align: center; color: #999; font-size: 13px; margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <h1>Разговор с историей</h1>
+  <p style="text-align:center;">Выберите историческую личность:</p>
+  <select id="person">
+    <option value="Александр Пушкин">Александр Пушкин</option>
+    <option value="Наполеон Бонапарт">Наполеон Бонапарт</option>
+    <option value="Клеопатра">Клеопатра</option>
+    <option value="Леонардо да Винчи">Леонардо да Винчи</option>
+    <option value="Пётр I">Пётр Первый</option>
+  </select>
+
+  <div id="chat"></div>
+
+  <input id="inp" placeholder="Задайте вопрос исторической личности...">
+  <button onclick="send()">Отправить</button>
+
+  <script>
+    // Ключ не нужен — всё работает сразу
+    const history = {};
+
+    async function send() {
+      const name = document.getElementById("person").value;
+      const text = document.getElementById("inp").value.trim();
+      if (!text) return;
+
+      document.getElementById("inp").value = "";
+      show(name, "user", text);
+
+      const prompt = `Ты — ${name}. Отвечай от его имени, в его манере речи и эпохи, короткими живыми репликами.\n\nВопрос: ${text}`;
+
+      try {
+        const res = await fetch("https://text.pollinations.ai/" + encodeURIComponent(prompt));
+        if (res.ok) {
+          const answer = await res.text();
+          show(name, "ai", answer || "Он задумался и молчит… Попробуйте позже.");
+        } else {
+          show(name, "ai", "Сервис занят, подождите немного и спросите ещё раз.");
+        }
+      } catch (e) {
+        console.error(e);
+        show(name, "ai", "Ошибка соединения. Попробуйте позже.");
+      }
+    }
+
+    function show(name, cls, text) {
+      const div = document.createElement("div");
+      div.className = "msg " + cls;
+      if (cls === "ai") {
+        div.innerHTML = `<strong>${name}:</strong> ${text}`;
+      } else {
+        div.textContent = text;
+      }
+      document.getElementById("chat").appendChild(div);
+      window.scrollTo(0, document.body.scrollHeight);
+    }
+
+    document.getElementById("inp").addEventListener("keydown", e => {
+      if (e.key === "Enter") send();
+    });
+  </script>
+
+  <p class="hint">Один запрос примерно раз в 15 секунд — если сервис занят, просто подождите.</p>
+</body>
+</html>
