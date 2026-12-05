@@ -1,81 +1,320 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <title>Разговор с историей</title>
-  <style>
-    body { font-family: sans-serif; max-width: 600px; margin: 30px auto; padding: 0 15px; background: #f4efe6; color: #333; }
-    h1 { text-align: center; color: #4a3728; }
-    select, button { padding: 10px; border-radius: 8px; border: 1px solid #999; font-size: 16px; cursor: pointer; }
-    #chat { margin-top: 20px; min-height: 300px; border: 1px dashed #ccc; padding: 15px; border-radius: 10px; background: #fff; }
-    .msg { margin: 10px 0; padding: 12px 16px; border-radius: 14px; white-space: pre-wrap; line-height: 1.5; }
-    .user { background: #dce8f5; margin-left: 60px; text-align: right; }
-    .ai { background: #fffef0; border: 1px solid #e0d5b8; text-align: left; }
-    input { width: 70%; padding: 10px; border-radius: 8px; border: 1px solid #ccc; font-size: 16px; }
-    .hint { text-align: center; color: #999; font-size: 13px; margin-top: 20px; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Беседы с историей</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: Georgia, serif; background: #1a1a2e; color: #eee; min-height: 100vh; }
+  .wrap { max-width: 800px; margin: 0 auto; padding: 20px; }
+  h1 { text-align: center; padding: 20px 0; color: #e9c46a; }
+  .cards { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+  .card {
+    background: #16213e; border: 1px solid #e9c46a; border-radius: 12px;
+    padding: 14px 20px; cursor: pointer; transition: .2s; text-align: center;
+  }
+  .card:hover { background: #e9c46a; color: #1a1a2e; transform: translateY(-3px); }
+  .card .years { font-size: 12px; opacity: .7; }
+  #chat { display: none; margin-top: 20px; }
+  .dialog { background: #16213e; border-radius: 12px; padding: 16px; min-height: 300px;
+    max-height: 420px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 75%; padding: 10px 14px; border-radius: 14px; line-height: 1.4; }
+  .msg.fig { background: #2a4365; align-self: flex-start; }
+  .msg.me  { background: #526d2f; align-self: flex-end; }
+  .msg.fig b, .msg.me b { display: block; font-size: 12px; opacity: .6; margin-bottom: 3px; }
+  .back { color: #e9c46a; cursor: pointer; margin-bottom: 10px; display: inline-block; }
+  form { display: flex; gap: 8px; margin-top: 12px; }
+  input, button { padding: 12px; border-radius: 8px; border: none; font-size: 15px; }
+  input { flex: 1; background: #16213e; color: #eee; }
+  button { background: #e9c46a; color: #1a1a2e; cursor: pointer; font-weight: bold; }
+  button:hover { filter: brightness(1.1); }
+  .add { margin-top: 30px; border-top: 1px solid #444; padding-top: 20px; }
+  .add h2 { margin-bottom: 12px; font-size: 18px; }
+  .add form { flex-direction: column; }
+  .hint { font-size: 12px; opacity: .5; margin-top: 6px; }
+  .typing { opacity: .6; font-style: italic; }
+</style>
 </head>
 <body>
-  <h1>Разговор с историей</h1>
-  <p style="text-align:center;">Выберите историческую личность:</p>
-  <select id="person">
-    <option value="Александр Пушкин">Александр Пушкин</option>
-    <option value="Наполеон Бонапарт">Наполеон Бонапарт</option>
-    <option value="Клеопатра">Клеопатра</option>
-    <option value="Леонардо да Винчи">Леонардо да Винчи</option>
-    <option value="Пётр I">Пётр Первый</option>
-  </select>
+<div class="wrap">
+  <h1>🗣 Беседы с историей</h1>
 
-  <div id="chat"></div>
+  <div id="menu">
+    <div class="cards" id="cards"></div>
+  </div>
 
-  <input id="inp" placeholder="Задайте вопрос исторической личности...">
-  <button onclick="send()">Отправить</button>
+  <div id="chat">
+    <span class="back" onclick="showMenu()">← Все личности</span>
+    <h2 id="chatName"></h2>
+    <div class="dialog" id="dialog"></div>
+    <form onsubmit="send(event)">
+      <input id="inp" placeholder="Задайте вопрос…" autocomplete="off">
+      <button>Отправить</button>
+    </form>
+  </div>
 
-  <script>
-    // Ключ не нужен — всё работает сразу
-    const history = {};
+  <div class="add">
+    <h2>➕ Добавить личность</h2>
+    <form onsubmit="addPerson(event)">
+      <input id="pName" placeholder="Имя (например, Пётр I)" required>
+      <input id="pYears" placeholder="Годы жизни (например, 1672–1725)">
+      <input id="pFacts" placeholder="3–5 фактов через точку с запятой">
+      <button>Добавить</button>
+      <div class="hint">Новая личность появится в списке и хранится в вашем браузере.</div>
+    </form>
+  </div>
+</div>
 
-    async function send() {
-      const name = document.getElementById("person").value;
-      const text = document.getElementById("inp").value.trim();
-      if (!text) return;
+<script>
+const people = [
+  {
+    name: "Рюрик", years: "ок. 862–879 (годы правления)",
+    greeting: "Здравствуйте! Рюрик, призванный в земли новгородские. О чём спросите?",
+    themes: {
+      "призван|варяг": "В 862 году славяне и финские племена призвали меня с братьями править у них. Так началось государство, которому расти на века.",
+      "новгород": "Я сел княжить в Новгороде. Позднее князья из рода моего будут править в Киеве, Владимире, Москве — почти до конца XVI века.",
+      "династи": "От меня пошла династия Рюриковичей. Более семисот лет её потомки управляли русскими землями — редкий по долготе род!"
+    },
+    q0: "Мои годы окутаны преданиями. Спросите о призвании варягов, Новгороде или династии."
+  },
+  {
+    name: "Святослав Игоревич", years: "ок. 942–972",
+    greeting: "Я — Святослав, воин по духу и делам. Говорите!",
+    themes: {
+      "иду на вы|война|поход": "Послал я прежде сказать врагам: «Иду на вы!» — пусть знают заранее, что за ними идём.",
+      "хазар": "Разбил я хазар и взял их столицу Саркел. Пала главная держава, что веками брала дань со славянских земель.",
+      "печенег|гиб|смерт": "В 972 году у днепровских порогов печенеги убили меня. Таков был суровый век."
+    },
+    q0: "Я человек походов и битв. Спросите о хазарах, Дунае или печенегах."
+  },
+  {
+    name: "Владимир Святославич", years: "ок. 960–1015",
+    greeting: "Я — Владимир, князь новгородский и киевский. Спрашивайте, друг мой!",
+    themes: {
+      "крещен|крести|988|вера": "В 988 году я крестил Русь. Красота веры греческой в храмах Царьграда запала мне в душу.",
+      "солнышко|пир": "Народ прозвал меня Красное Солнышко. В летописи сказано и о моих пирах — пировали широко, всем градом.",
+      "богатыр|дружин": "Служили мне богатыри, что в былинах остались: Добрыня, Илья Муромец и другие — обороняли границы от степи."
+    },
+    q0: "Спросите о Крещении Руси, моих пирах или богатырях."
+  },
+  {
+    name: "Ярослав Мудрый", years: "ок. 978–1054",
+    greeting: "Я — Ярослав, сын Владимира. Зовут меня Мудрым. О чём рассудим?",
+    themes: {
+      "правда|закон|суд": "Я издал «Русскую Правду» — первый письменный свод законов на Руси. Не мечом одним держится земля, но и правом.",
+      "софия|храм|киев": "В Киеве я возвёл Софийский собор — красоту его и доныне видно. При мне Русь строилась и училась грамоте.",
+      "дочер|жени|европа": "Дочерей моих брали в жёны короли: Анна — королевой Франции, Елизавета — королю Норвегии. Так я связал Русь со всей Европой."
+    },
+    q0: "Спросите о законах, Софийском соборе или моих дочерях-королевах."
+  },
+  {
+    name: "Юрий Долгорукий", years: "ок. 1090-е — 1157",
+    greeting: "Я — Юрий Долгорукий, князь суздальский и ростовский. Изволите спросить?",
+    themes: {
+      "москв|1147": "В 1147 году я позвал князя Святослава: «Приди ко мне, брате, в Москов». От той записи в летописи Москва и ведёт счёт годам.",
+      "долгорук|прозвище": "Прозвали меня Долгоруким за то, что руки мои тянулись в дальние земли — за Киев ходил, как иные за добычей.",
+      "суздал|ростов|город": "Строил я города на северо-востоке: Юрьев-Польский, Дмитров, Звенигород. Основа для будущей Москвы закладывалась при мне."
+    },
+    q0: "Спросите про Москву 1147 года, мои походы за Киев или основанные мной города."
+  },
+  {
+    name: "Иван IV Грозный", years: "1530–1584",
+    greeting: "Я — Иван, государь всея Руси, первый царь. Слушаю вас.",
+    themes: {
+      "царь|венчан|1547": "В 1547 году я венчался на царство — первым из всех. С тех пор государство Русское стало называться царством.",
+      "казан|астрахан|сибир": "Взял Казань в 1552 году, Астрахань в 1556-м. Открылась дорога на восток — за Урал пошли казаки Ермака.",
+      "опричн": "Опричнина — моя мера против измены боярской. Была она жестокой; историки до сих пор спорят, оправдала ли себя."
+    },
+    q0: "Спросите о венчании на царство, взятии Казани или опричнине."
+  },
+  {
+    name: "Пётр I", years: "1672–1725",
+    greeting: "Здравствуйте! Пётр Алексеевич, первым именуемый император. Что вас интересует?",
+    themes: {
+      "флот|корабл|море": "Без флота Россия была бы связана по рукам и ногам. Я сам учился корабельному делу в Голландии — под именем Петра Михайлова.",
+      "санкт|петербург|питер": "В 1703 году основал Санкт-Петербург на Неве. Город мой — окно в Европу.",
+      "полтава|швед": "В 1709 году под Полтавой разбили шведов Карла XII. Северная война завершилась нашей победой — выход к Балтике стал нашим."
+    },
+    q0: "Спросите о флоте, Петербурге или Полтавской битве."
+  },
+  {
+    name: "Екатерина II", years: "1729–1796",
+    greeting: "Я — Екатерина Вторая, императрица всея России. Какими вопросами желаете заняться?",
+    themes: {
+      "просвещ|вольтер|наказ": "Я переписывалась с Вольтером и Дидро, издала «Наказ». Просвещённый абсолютизм — моя ставка на разум и закон.",
+      "крым|чёрн|севастоп": "При моих полководцах Крым и Новороссия вошли в состав России. На Чёрном море выросла крепость Севастополь.",
+      "эрмитаж|зимн|искусств": "Зимний дворец я полюбила и основала Эрмитаж. Его коллекции положили начало одному из величайших музеев мира."
+    },
+    q0: "Спросите о просвещении, Крыме или Эрмитаже."
+  },
+  {
+    name: "Александр I", years: "1777–1825",
+    greeting: "Я — Александр Первый, император и самодержец всероссийский. Слушаю.",
+    themes: {
+      "1812|наполеон|отечествен": "В 1812 году Наполеон вторгся в Россию. Мы выстояли: Бородино, оставление Москвы, отступление Великой армии.",
+      "бородино|кутузов": "Михаил Кутузов командовал армией при Бородино. То был год, когда поднялась вся Россия.",
+      "венск|конгресс|союз": "После победы собрались в Вене делить новый порядок Европы. Я предложил Святой союз — союз монархов против новых потрясений."
+    },
+    q0: "Спросите о 1812 годе, Бородино или Венском конгрессе."
+  },
+  {
+    name: "Николай II", years: "1868–1918",
+    greeting: "Я — Николай Второй, последний император Российской империи. О чём спросите?",
+    themes: {
+      "романов|последн|династи": "Я — последний из Романовых на троне. Династия прервалась революцией 1917 года.",
+      "отречение|1917|революц": "В марте 1917 года я отрёкся от престола за себя и за сына. Думал — это спасёт Россию от брата на брата. Не спасло.",
+      "семь|дет|александра": "Жена моя Александра, дочери — Ольга, Татьяна, Мария, Анастасия — и сын Алексей. Семья была моим утешением в трудные годы."
+    },
+    q0: "Спросите о Первой мировой, отречении 1917 года или моей семье."
+  }
+];
 
-      document.getElementById("inp").value = "";
-      show(name, "user", text);
+const cardsEl = document.getElementById("cards");
+let current = null;
+let history = [];
 
-      const prompt = `Ты — ${name}. Отвечай от его имени, в его манере речи и эпохи, короткими живыми репликами.\n\nВопрос: ${text}`;
+function renderCards() {
+  cardsEl.innerHTML = "";
+  people.forEach(p => {
+    const d = document.createElement("div");
+    d.className = "card";
+    d.innerHTML = `<b>${p.name}</b><div class="years">${p.years}</div>`;
+    d.onclick = () => openChat(p);
+    cardsEl.appendChild(d);
+  });
+}
 
-      try {
-        const res = await fetch("https://text.pollinations.ai/" + encodeURIComponent(prompt));
-        if (res.ok) {
-          const answer = await res.text();
-          show(name, "ai", answer || "Он задумался и молчит… Попробуйте позже.");
-        } else {
-          show(name, "ai", "Сервис занят, подождите немного и спросите ещё раз.");
-        }
-      } catch (e) {
-        console.error(e);
-        show(name, "ai", "Ошибка соединения. Попробуйте позже.");
-      }
-    }
+function openChat(p) {
+  current = p;
+  history = [];
+  document.getElementById("menu").style.display = "none";
+  document.getElementById("chat").style.display = "block";
+  document.getElementById("chatName").textContent = p.name + " (" + p.years + ")";
+  document.getElementById("dialog").innerHTML = "";
+  addMsg("fig", p.name, p.greeting);
+}
 
-    function show(name, cls, text) {
-      const div = document.createElement("div");
-      div.className = "msg " + cls;
-      if (cls === "ai") {
-        div.innerHTML = `<strong>${name}:</strong> ${text}`;
-      } else {
-        div.textContent = text;
-      }
-      document.getElementById("chat").appendChild(div);
-      window.scrollTo(0, document.body.scrollHeight);
-    }
+function showMenu() {
+  document.getElementById("chat").style.display = "none";
+  document.getElementById("menu").style.display = "block";
+}
 
-    document.getElementById("inp").addEventListener("keydown", e => {
-      if (e.key === "Enter") send();
-    });
-  </script>
+function addMsg(cls, who, text) {
+  const d = document.createElement("div");
+  d.className = "msg " + cls;
+  d.innerHTML = `<b>${who}</b>${text}`;
+  document.getElementById("dialog").appendChild(d);
+  document.getElementById("dialog").scrollTop = 1e9;
+}
 
-  <p class="hint">Один запрос примерно раз в 15 секунд — если сервис занят, просто подождите.</p>
+function localReply(question) {
+  const q = question.toLowerCase();
+  for (const [keys, answer] of Object.entries(current.themes)) {
+    if (keys.split("|").some(k => q.includes(k))) return answer;
+  }
+  return current.q0;
+}
+
+function systemPrompt() {
+  return `Ты — ${current.name} (${current.years}), историческая личность. ` +
+    "Отвечай от первого лица, в духе своей эпохи, живо и кратко (3–5 предложений), на русском языке. Не выходи из роли.";
+}
+
+// Запасной ИИ без ключа: apiaifree.com (OpenAI-совместимый формат)
+async function tryApiaifree(messages) {
+  const resp = await fetch("https://api.apiaifree.com/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "free-ai",
+      messages: messages,
+      api_key: "free" // ключ не нужен, любое значение
+    })
+  });
+  if (!resp.ok) return null;
+  const data = await resp.json();
+  return data.choices?.[0]?.message?.content || null;
+}
+
+// Основной ИИ без ключа: Pollinations
+async function tryPollinations(messages) {
+  const resp = await fetch("https://text.pollinations.ai/openai", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "openai", messages: messages })
+  });
+  if (!resp.ok) return null;
+  const data = await resp.json();
+  return data.choices?.[0]?.message?.content || null;
+}
+
+async function aiReply(question) {
+  history.push({ role: "user", content: question });
+  const messages = [{ role: "system", content: systemPrompt() }, ...history];
+
+  let answer = null;
+  try { answer = await tryPollinations(messages); } catch (e) {}
+  if (!answer) {
+    try { answer = await tryApiaifree(messages); } catch (e) {}
+  }
+  if (answer) {
+    history.push({ role: "assistant", content: answer });
+    return answer;
+  }
+  return null; // ни один ИИ не ответил — сработают заготовки
+}
+
+async function send(e) {
+  e.preventDefault();
+  const inp = document.getElementById("inp");
+  const text = inp.value.trim();
+  if (!text) return;
+  addMsg("me", "Вы", text);
+  inp.value = "";
+
+  const typing = document.createElement("div");
+  typing.className = "msg fig typing";
+  typing.innerHTML = `<b>${current.name}</b>думает…`;
+  document.getElementById("dialog").appendChild(typing);
+  document.getElementById("dialog").scrollTop = 1e9;
+
+  let answer = null;
+  try { answer = await aiReply(text); } catch (err) {}
+  if (!answer) answer = localReply(text);
+
+  typing.remove();
+  setTimeout(() => addMsg("fig", current.name, answer), 200);
+}
+
+function addPerson(e) {
+  e.preventDefault();
+  const name = document.getElementById("pName").value;
+  const facts = document.getElementById("pFacts").value
+    .split(";").map(s => s.trim()).filter(Boolean);
+  people.push({
+    name: name,
+    years: document.getElementById("pYears").value || "",
+    greeting: `Здравствуйте! Я — ${name}. Задавайте ваши вопросы!`,
+    themes: {},
+    q0: facts.length ? facts[Math.floor(Math.random() * facts.length)]
+      : "Расскажу о себе — сформулируйте вопрос поинтереснее!"
+  });
+  localStorage.setItem("extraPeople", JSON.stringify(people.slice(10)));
+  renderCards();
+  e.target.reset();
+}
+
+try {
+  const saved = JSON.parse(localStorage.getItem("extraPeople") || "[]");
+  if (saved.length) people.push(...saved);
+} catch (err) {}
+
+renderCards();
+</script>
 </body>
 </html>
+
+
+
+  
